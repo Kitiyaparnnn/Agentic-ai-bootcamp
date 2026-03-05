@@ -20,10 +20,12 @@ async def test_mcp_qna_server(mcp_server_path):
     async with MCPClient(server_params) as mcp_client:
         # Execute tool call
         tool_result = await mcp_client.session.call_tool("lookup_track",{"track_name":"For Those About To Rock (We Salute You)"})
+        print("Tool call result:", tool_result)
         output = json.loads(tool_result.content[0].text)
         print(output)
 
 if __name__ == '__main__':
+    print("Testing MCP QNA Server...")
     asyncio.run(test_mcp_qna_server("../mcp-servers/qna"))
     
     

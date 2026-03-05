@@ -23,6 +23,7 @@ class State(TypedDict):
     """Agent state."""
     ## TODO
     ## define required graph states
+    messages: Annotated[list, add_messages]
 
 # Instructions for extracting the user/purchase info from the conversation.
 gather_info_instructions = """You are managing an online music store that sells song tracks. \
@@ -65,15 +66,38 @@ async def store_agent(state:State,config: RunnableConfig):
     mcp_client = MCPHTTPCLIENT(mcp_server_url)
     await mcp_client.connect()
     
-    ## TODO
-    ## list tools, format tools to openai function calling schema, get response from NVIDIA NIM/LLM
+    # List tools from MCP server and format to OpenAI function calling schema
+    tools_result = await mcp_client.session.list_tools()
+    tools = [
+        {
+            "type": "function",
+            "function": {
+                "name": tool.name,
+                "description": tool.description,
+                "parameters": tool.inputSchema,
+            }
+        }
+        for tool in tools_result.tools
+    ]
+
+    # Get response from NVIDIA NIM/LLM
+    response = await openAI_client.chat.completions.create(
+        model=model_id,
+        messages=messages,
+        tools=tools,
+    )
+    stop_reason = response.choices[0].finish_reason
 
     if stop_reason == 'tool_calls':
         for tool_call in response.choices[0].message.tool_calls:
 
-            ## TODO
-            ## Implement tool calling
-            
+            # Extract tool name and arguments from OpenAI response
+            tool_name = tool_call.function.name
+            tool_args = json.loads(tool_call.function.arguments)
+            tool_message = {"role": "tool", "tool_call_id": tool_call.id, "name": tool_name, "content": tool_call.function.arguments}
+            tool_result = await mcp_client.session.call_tool(tool_name, tool_args)
+            result = tool_result.content[0].text
+
             if tool_name == 'invoice_refund':
                 content = f"You have been refunded a total of: ${result}. Is there anything else I can help with?"
                 followup = content
@@ -169,6 +193,15 @@ def create_workflow(memory):
     
     ## TODO
     ## Define nodes and edges for graph
+    workflow.add_node("intent_classifier", intent_classifier)
+    workflow.add_node("human", human_node)
+    workflow.add_node("continue", store_agent)
+    workflow.add_node("compile_followup", compile_followup)
 
-    #app = workflow.compile()
-    #return app
+    workflow.add_edge("intent_classifier", "human")
+    workflow.add_edge("intent_classifier", "continue")
+    workflow.add_edge("continue", "compile_followup")
+    workflow.add_edge("human", "intent_classifier")
+
+    app = workflow.compile()
+    return app

@@ -211,7 +211,8 @@ class ExternalAgents:
     async def _media_lookup(self,query) -> List[types.TextContent]:
         ## TODO
         ## invoke qna agent and return output
-        pass
+        result = await self.qna_agent.run(query)
+        return result
 
 def main(db_path:str,nvidia_api_key:str,mcp_server_qna_path:str,inf_url:str):
     invoice = Invoice(db_path)
@@ -221,13 +222,87 @@ def main(db_path:str,nvidia_api_key:str,mcp_server_qna_path:str,inf_url:str):
     async def handle_list_tools() -> list[types.Tool]:
         ## TODO
         ## return schema for tools
-        pass
+        return [
+            types.Tool(
+                name="invoice_lookup",
+                description="Find all invoice line IDs for a customer, with optional filters by track, album, artist, or purchase date",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "customer_first_name": {"type": "string", "description": "Customer first name"},
+                        "customer_last_name": {"type": "string", "description": "Customer last name"},
+                        "customer_phone": {"type": "string", "description": "Customer phone number"},
+                        "track_name": {"type": "string", "description": "Name of the track (optional)"},
+                        "album_title": {"type": "string", "description": "Title of the album (optional)"},
+                        "artist_name": {"type": "string", "description": "Name of the artist (optional)"},
+                        "purchase_date_iso_8601": {"type": "string", "description": "Purchase date in ISO 8601 format (optional)"},
+                    },
+                    "required": ["customer_first_name", "customer_last_name", "customer_phone"],
+                },
+            ),
+            types.Tool(
+                name="invoice_refund",
+                description="Refund an invoice or specific invoice lines, returning the total refund amount",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "invoice_id": {"type": "integer", "description": "Invoice ID to refund entirely (optional)"},
+                        "invoice_line_ids": {
+                            "type": "array",
+                            "items": {"type": "integer"},
+                            "description": "List of invoice line IDs to refund (optional)",
+                        },
+                        "mock": {"type": "boolean", "description": "If true, do not actually delete records (default: true)"},
+                    },
+                },
+            ),
+            types.Tool(
+                name="media_lookup",
+                description="Lookup tracks, albums, or artists in the music catalog using natural language",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string", "description": "Natural language query about music tracks, albums, or artists"},
+                    },
+                    "required": ["query"],
+                },
+            ),
+        ]
 
     @mcp.call_tool()
     async def handle_call_tool(name: str, args: dict[str, Any] | None):
         ## TODO
         ## implement tool calling logic
-        pass
+        try:
+            if not args:
+                args = {}
+
+            if name == "invoice_lookup":
+                return invoice._invoice_lookup(
+                    customer_first_name=args["customer_first_name"],
+                    customer_last_name=args["customer_last_name"],
+                    customer_phone=args["customer_phone"],
+                    track_name=args.get("track_name"),
+                    album_title=args.get("album_title"),
+                    artist_name=args.get("artist_name"),
+                    purchase_date_iso_8601=args.get("purchase_date_iso_8601"),
+                )
+
+            elif name == "invoice_refund":
+                return invoice._invoice_refund(
+                    invoice_id=args.get("invoice_id"),
+                    invoice_line_ids=args.get("invoice_line_ids"),
+                    mock=args.get("mock", True),
+                )
+
+            elif name == "media_lookup":
+                return await external_agent._media_lookup(args["query"])
+
+            else:
+                raise ValueError(f"Unknown tool: {name}")
+
+        except Exception as e:
+            return [types.TextContent(type="text", text=f"Error: {str(e)}")]
     
     # Create the session manager with true stateless mode
     session_manager = StreamableHTTPSessionManager(

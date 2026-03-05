@@ -19,9 +19,35 @@ class QNAAgent:
     def __init__(self,nvidia_api_key,mcp_server_qna_path,inf_url):
         ## TODO
         ## define MCP server, model and agent
-        pass
+        print(f"→ Connecting to server: {mcp_server_qna_path}")
+        self.mcp_server = MCPServerStdio(
+            command="uv",
+            args=[
+                "--directory",
+                mcp_server_qna_path,
+                "run",
+                "mcp-server-qna",
+                "--db-path",
+                "data/chinook.db",
+            ],
+        )
+
+        openai_client = AsyncOpenAI(api_key=nvidia_api_key, base_url=inf_url)
+        model = OpenAIModel(
+            "meta/llama-3.2-3b-instruct",
+            provider=OpenAIProvider(openai_client=openai_client),
+        )
+
+        self.agent = Agent(
+            model=model,
+            system_prompt=system_prompt,
+            mcp_servers=[self.mcp_server],
+            result_type=AgentOutput,
+        )
 
     async def run(self,query):
         ## TODO
         ## run agent with mcp servers and return output
-        pass
+        async with self.agent.run_mcp_servers():
+            result = await self.agent.run(query)
+        return result.data.output

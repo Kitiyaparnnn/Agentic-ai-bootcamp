@@ -157,13 +157,92 @@ async def main(db_path:str):
     async def handle_list_tools() -> list[types.Tool]:
         ## TODO
        ## Return tool schema
-       pass
+       return [
+           types.Tool(
+                name="lookup_track",
+                description="Lookup a track in the database",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "track_name": {"type": "string" , "description": "Name of the track"},
+                        "album_title": {"type": "string" , "description": "Title of the album"},
+                        "artist_name": {"type": "string", "description": "Name of the artist"}
+                    }
+                }
+            ),
+            types.Tool(
+                name="lookup_album",
+                description="Lookup an album in the database",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "track_name": {"type": "string", "description": "Name of the track"},
+                        "album_title": {"type": "string", "description": "Title of the album"},
+                        "artist_name": {"type": "string", "description": "Name of the artist"}
+                    }
+                }
+            ),
+            types.Tool(
+                name="lookup_artist",
+                description="Lookup an artist in the database",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "track_name": {"type": "string", "description": "Name of the track"},
+                        "album_title": {"type": "string", "description": "Title of the album"},
+                        "artist_name": {"type": "string", "description": "Name of the artist"}
+                    }
+                }
+            )
+       ]               
 
     @mcp.call_tool()
     async def handle_call_tool(name: str, args: dict[str, Any] | None):
         ## TODO
         ## implement tool calling logic
-        pass
+        try:
+            # Validate arguments exist
+            if not args:
+                raise ValueError("No arguments provided")
+            
+            # Handle 'lookup_track' tool
+            if name == "lookup_track":
+                if "track_name" not in args :
+                    raise ValueError("Missing required arguments: track_name")
+                result = qna._lookup_track(
+                    track_name=args.get("track_name"),
+                    album_title=args.get("album_title"),
+                    artist_name=args.get("artist_name")
+                )
+                return result
+
+            # Handle 'lookup_album' tool
+            elif name == "lookup_album":
+                if "album_title" not in args :
+                    raise ValueError("Missing required arguments:  album_title")
+                result = qna._lookup_album(
+                    track_name=args.get("track_name"),
+                    album_title=args.get("album_title"),
+                    artist_name=args.get("artist_name")
+                )
+                return result
+            
+            # Handle 'lookup_artist' tool
+            elif name == "lookup_artist":
+                if "artist_name" not in args:
+                    raise ValueError("Missing required arguments:  artist_name")
+                result = qna._lookup_artist(
+                    track_name=args.get("track_name"),
+                    album_title=args.get("album_title"),
+                    artist_name=args.get("artist_name")
+                )
+                return result
+            
+            else:
+                raise ValueError(f"Unknown tool: {name}")
+                
+        except Exception as e:
+            return [types.TextContent(type="text", text=f"Error: {str(e)}")]
     
     async with stdio_server() as (read_stream,write_stream):
         await mcp.run(read_stream, write_stream, InitializationOptions(
